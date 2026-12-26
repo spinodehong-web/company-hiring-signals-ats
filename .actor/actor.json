@@ -2,7 +2,7 @@
   "actorSpecification": 1,
   "name": "company-hiring-signals-ats",
   "title": "Company Hiring Signals: Jobs & Changes from Greenhouse, Lever, Ashby, Workday",
-  "description": "Turn any company domain or careers URL into live job postings plus hiring signals: new, changed and closed jobs since the last run, hiring velocity, departments, remote share, salaries and skills. 9 public ATS boards, no proxies.",
+  "description": "Live job postings and hiring signals from any company domain: new, changed and closed jobs, hiring velocity, salaries and skills across 9 ATS boards.",
   "version": "0.1",
   "input": "./input_schema.json",
   "output": "./output_schema.json",
