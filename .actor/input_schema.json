@@ -1,0 +1,120 @@
+{
+  "title": "Company Hiring Signals input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "companies": {
+      "title": "Companies",
+      "type": "array",
+      "description": "Company domains (stripe.com), careers page URLs, ATS board URLs (job-boards.greenhouse.io/..., jobs.lever.co/..., jobs.ashbyhq.com/..., *.myworkdayjobs.com/...) or explicit tokens like greenhouse:stripe. The ATS is detected automatically.",
+      "editor": "stringList",
+      "prefill": [
+        "stripe.com",
+        "https://jobs.lever.co/palantir",
+        "https://jobs.ashbyhq.com/openai",
+        "notion.so",
+        "ramp.com"
+      ]
+    },
+    "trackChanges": {
+      "title": "Track changes between runs (hiring signals)",
+      "type": "boolean",
+      "description": "Compare each board with the previous run saved in the named snapshot store. Jobs get changeType = baseline / new / changed / unchanged, and closed jobs are reported. Schedule the Actor daily or weekly to get a hiring-signal feed.",
+      "default": true
+    },
+    "includeClosedJobs": {
+      "title": "Output closed jobs",
+      "type": "boolean",
+      "description": "Add rows with changeType = closed for jobs that disappeared since the previous run. Closed rows are not charged.",
+      "default": true
+    },
+    "outputCompanySummaries": {
+      "title": "Output company hiring summaries",
+      "type": "boolean",
+      "description": "Write one hiring-signal summary per company (open jobs, change vs last run, jobs posted in last 7/30 days, remote share, top departments, skills, salary coverage) to the 'company-summaries' dataset.",
+      "default": true
+    },
+    "includeDescription": {
+      "title": "Include job description text",
+      "type": "boolean",
+      "description": "Include the plain-text job description. Also used to extract salary ranges and skills.",
+      "default": true
+    },
+    "descriptionMaxChars": {
+      "title": "Max description length (characters)",
+      "type": "integer",
+      "description": "Trim descriptions to this many characters. 0 = no limit.",
+      "default": 6000,
+      "minimum": 0
+    },
+    "titleKeywords": {
+      "title": "Title keywords filter",
+      "type": "array",
+      "description": "Only output jobs whose title contains at least one of these keywords (case-insensitive). Company summaries still count all open jobs.",
+      "editor": "stringList",
+      "default": []
+    },
+    "departmentGroups": {
+      "title": "Department groups filter",
+      "type": "array",
+      "description": "Only output jobs in these normalized department groups.",
+      "editor": "select",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Engineering",
+          "Data & AI",
+          "Product",
+          "Design",
+          "Sales",
+          "Marketing",
+          "Customer Success & Support",
+          "Finance",
+          "People & HR",
+          "Legal & Compliance",
+          "Operations",
+          "Security & IT",
+          "Other"
+        ]
+      },
+      "default": []
+    },
+    "remoteOnly": {
+      "title": "Remote jobs only",
+      "type": "boolean",
+      "description": "Only output jobs marked remote.",
+      "default": false
+    },
+    "postedWithinDays": {
+      "title": "Posted within last N days",
+      "type": "integer",
+      "description": "Only output jobs posted within the last N days. 0 = no date filter.",
+      "default": 0,
+      "minimum": 0
+    },
+    "maxJobsPerCompany": {
+      "title": "Max jobs per company",
+      "type": "integer",
+      "description": "Limit output rows per company. 0 = no limit.",
+      "default": 0,
+      "minimum": 0
+    },
+    "snapshotStoreName": {
+      "title": "Snapshot store name",
+      "type": "string",
+      "description": "Named key-value store that keeps the previous snapshot of each board. Use different names to keep separate watchlists.",
+      "default": "company-hiring-signals-snapshots"
+    },
+    "maxConcurrency": {
+      "title": "Parallel companies",
+      "type": "integer",
+      "description": "How many companies to process in parallel (1-10).",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 10
+    }
+  },
+  "required": [
+    "companies"
+  ]
+}

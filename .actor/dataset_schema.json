@@ -1,0 +1,274 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "type": "object",
+    "properties": {
+      "companyName": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Company name as published on the job board."
+      },
+      "title": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Job title."
+      },
+      "changeType": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "baseline, new, changed, unchanged, closed or snapshot."
+      },
+      "department": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Department as published by the ATS."
+      },
+      "departmentGroup": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Normalized department group (Engineering, Sales, ...)."
+      },
+      "seniority": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Seniority inferred from the title or provided by the ATS."
+      },
+      "location": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Primary location."
+      },
+      "country": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Country when provided."
+      },
+      "workplaceType": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "remote, hybrid or on-site when known."
+      },
+      "employmentType": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "full-time, part-time, contract, internship."
+      },
+      "postedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "First publication date (ISO 8601)."
+      },
+      "daysSincePosted": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Age of the posting in days."
+      },
+      "salaryMin": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Minimum salary (structured ATS data or parsed from the description)."
+      },
+      "salaryMax": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Maximum salary."
+      },
+      "salaryCurrency": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Salary currency."
+      },
+      "salaryPeriod": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "year, month or hour."
+      },
+      "skills": {
+        "type": "array",
+        "description": "Skills and technologies mentioned in the posting."
+      },
+      "jobUrl": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Public job posting URL."
+      },
+      "applyUrl": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Application URL."
+      },
+      "ats": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "ATS platform: greenhouse, lever, ashby, workable, smartrecruiters, recruitee, personio, teamtailor, workday."
+      },
+      "companyKey": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Stable board identifier ats:token."
+      },
+      "jobId": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Job ID on the ATS."
+      },
+      "firstSeenAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "When this Actor first saw the job (change tracking)."
+      },
+      "descriptionText": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Plain-text job description."
+      },
+      "scrapedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Run timestamp."
+      }
+    }
+  },
+  "views": {
+    "overview": {
+      "title": "Jobs overview",
+      "transformation": {
+        "fields": [
+          "companyName",
+          "title",
+          "changeType",
+          "departmentGroup",
+          "department",
+          "seniority",
+          "location",
+          "workplaceType",
+          "employmentType",
+          "postedAt",
+          "daysSincePosted",
+          "salaryMin",
+          "salaryMax",
+          "salaryCurrency",
+          "skills",
+          "jobUrl",
+          "ats"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "jobUrl": {
+            "label": "Job URL",
+            "format": "link"
+          },
+          "skills": {
+            "label": "Skills",
+            "format": "array"
+          },
+          "postedAt": {
+            "label": "Posted",
+            "format": "date"
+          }
+        }
+      }
+    },
+    "changes": {
+      "title": "Hiring changes",
+      "transformation": {
+        "fields": [
+          "companyName",
+          "changeType",
+          "title",
+          "departmentGroup",
+          "location",
+          "postedAt",
+          "firstSeenAt",
+          "jobUrl"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "jobUrl": {
+            "label": "Job URL",
+            "format": "link"
+          }
+        }
+      }
+    },
+    "salaries": {
+      "title": "Salaries",
+      "transformation": {
+        "fields": [
+          "companyName",
+          "title",
+          "seniority",
+          "location",
+          "salaryMin",
+          "salaryMax",
+          "salaryCurrency",
+          "salaryPeriod",
+          "salaryText",
+          "salarySource",
+          "jobUrl"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "jobUrl": {
+            "label": "Job URL",
+            "format": "link"
+          }
+        }
+      }
+    }
+  }
+}

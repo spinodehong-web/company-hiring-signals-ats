@@ -1,0 +1,21 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Company Hiring Signals output",
+  "properties": {
+    "jobs": {
+      "title": "Jobs",
+      "description": "One row per open job (plus closed jobs when change tracking is on), with normalized fields, salary, skills and changeType.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview"
+    },
+    "companySummaries": {
+      "title": "Company hiring summaries",
+      "description": "One hiring-signal row per company: open jobs, change vs previous run, new/closed jobs, posting velocity, remote share, top departments and skills.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/COMPANY_SUMMARIES"
+    },
+    "runSummary": {
+      "title": "Run summary",
+      "description": "Counts and per-company resolution report (which ATS was detected and how).",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/RUN_SUMMARY"
+    }
+  }
+}
