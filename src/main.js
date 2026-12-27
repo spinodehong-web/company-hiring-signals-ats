@@ -292,6 +292,37 @@ function slugCandidates(input) {
     return [...new Set([base, joined, base.replace(/-/g, '')].filter(Boolean))];
 }
 
+class IncompletePaginationError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'IncompletePaginationError';
+    }
+}
+
+function incomplete(source, offset, reason) {
+    return new IncompletePaginationError(source + ' incomplete scrape at offset ' + offset + ': ' + reason);
+}
+
+function readJsonPage(source, res, offset, field, totalField) {
+    if (res.challenged) {
+        if (source === 'Workday') throw new IncompletePaginationError('Workday tenant is protected by a Cloudflare bot challenge for this board; skipped (no challenge bypass attempted)');
+        throw incomplete(source, offset, 'Cloudflare challenge');
+    }
+    if (!res.ok) throw incomplete(source, offset, source + ' HTTP ' + res.status);
+    const data = parseJson(res.text);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw incomplete(source, offset, 'invalid JSON response (HTTP ' + res.status + ')');
+    if (!Array.isArray(data[field])) throw incomplete(source, offset, 'missing or invalid ' + field + ' array');
+    if (data[field].some((item) => !item || typeof item !== 'object' || Array.isArray(item))) throw incomplete(source, offset, 'invalid job entry');
+    let total = data[totalField];
+    if (typeof total === 'string' && /^\d+$/.test(total)) total = Number(total);
+    if (total === undefined || total === null) total = null;
+    else if (!Number.isSafeInteger(total) || total < 0) throw incomplete(source, offset, 'invalid ' + totalField);
+    if (data.offset !== undefined && data.offset !== null && Number(data.offset) !== offset) {
+        throw incomplete(source, offset, 'unexpected response offset ' + data.offset);
+    }
+    return { data, items: data[field], total };
+}
+
 // ---------------------------------------------------------------- ATS fetchers
 // Each returns { companyName, boardUrl, jobs: [normalized job] }
 
@@ -299,7 +330,10 @@ async function fetchGreenhouse(token) {
     const res = await httpGet('https://boards-api.greenhouse.io/v1/boards/' + encodeURIComponent(token) + '/jobs?content=true');
     if (res.status === 404) return null;
     const data = parseJson(res.text);
-    if (!res.ok || !data || !Array.isArray(data.jobs)) throw new Error('Greenhouse HTTP ' + res.status);
+    if (!res.ok || res.challenged || !data || !Array.isArray(data.jobs)) throw new Error('Greenhouse HTTP ' + res.status);
+    if (data.meta?.total !== undefined && data.meta.total !== null && Number(data.meta.total) !== data.jobs.length) {
+        throw incomplete('Greenhouse', 0, 'received ' + data.jobs.length + ' jobs but reported total is ' + data.meta.total);
+    }
     const jobs = data.jobs.map((j) => {
         const desc = htmlToText(j.content);
         const dept = (j.departments || []).map((d) => d.name).filter(Boolean).join(', ') || null;
@@ -330,7 +364,7 @@ async function fetchLever(token) {
     if (res.status === 404) res = await httpGet('https://api.eu.lever.co/v0/postings/' + encodeURIComponent(token) + '?mode=json');
     if (res.status === 404) return null;
     const data = parseJson(res.text);
-    if (!res.ok || !Array.isArray(data)) throw new Error('Lever HTTP ' + res.status);
+    if (!res.ok || res.challenged || !Array.isArray(data)) throw new Error('Lever HTTP ' + res.status);
     const jobs = data.map((j) => {
         const lists = (j.lists || []).map((l) => (l.text || '') + '\n' + htmlToText(l.content || '')).join('\n');
         const desc = [j.descriptionPlain || htmlToText(j.description), lists, j.additionalPlain || htmlToText(j.additional)].filter(Boolean).join('\n\n');
@@ -365,7 +399,7 @@ async function fetchAshby(token) {
     const res = await httpGet('https://api.ashbyhq.com/posting-api/job-board/' + encodeURIComponent(token) + '?includeCompensation=true');
     if (res.status === 404) return null;
     const data = parseJson(res.text);
-    if (!res.ok || !data || !Array.isArray(data.jobs)) throw new Error('Ashby HTTP ' + res.status);
+    if (!res.ok || res.challenged || !data || !Array.isArray(data.jobs)) throw new Error('Ashby HTTP ' + res.status);
     const jobs = data.jobs.filter((j) => j.isListed !== false).map((j) => {
         const desc = j.descriptionPlain || htmlToText(j.descriptionHtml);
         let salary = null;
@@ -401,7 +435,7 @@ async function fetchWorkable(token) {
     const res = await httpGet('https://apply.workable.com/api/v1/widget/accounts/' + encodeURIComponent(token) + '?details=true');
     if (res.status === 404) return null;
     const data = parseJson(res.text);
-    if (!res.ok || !data || !Array.isArray(data.jobs)) throw new Error('Workable HTTP ' + res.status);
+    if (!res.ok || res.challenged || !data || !Array.isArray(data.jobs)) throw new Error('Workable HTTP ' + res.status);
     const jobs = data.jobs.map((j) => {
         const desc = [htmlToText(j.description), htmlToText(j.requirements), htmlToText(j.benefits)].filter(Boolean).join('\n\n');
         const loc = [j.city, j.state, j.country].filter(Boolean).join(', ') || null;
@@ -428,16 +462,40 @@ async function fetchWorkable(token) {
 
 async function fetchSmartRecruiters(token, includeDescription) {
     const list = [];
+    const seen = new Set();
     let offset = 0;
-    let total = Infinity;
-    while (offset < total && offset < 5000) {
-        const res = await httpGet('https://api.smartrecruiters.com/v1/companies/' + encodeURIComponent(token) + '/postings?limit=100&offset=' + offset);
-        const data = parseJson(res.text);
-        if (!res.ok || !data) throw new Error('SmartRecruiters HTTP ' + res.status);
-        total = data.totalFound || 0;
-        if (!Array.isArray(data.content) || data.content.length === 0) break;
-        list.push(...data.content);
-        offset += data.content.length;
+    let total = null;
+    const maxJobs = 5000;
+    while (true) {
+        let res;
+        try {
+            res = await httpGet('https://api.smartrecruiters.com/v1/companies/' + encodeURIComponent(token) + '/postings?limit=100&offset=' + offset);
+        } catch (err) {
+            throw incomplete('SmartRecruiters', offset, err.message);
+        }
+        const page = readJsonPage('SmartRecruiters', res, offset, 'content', 'totalFound');
+        if (offset === 0) total = page.total;
+        else if (page.total !== total) throw incomplete('SmartRecruiters', offset, 'total job count changed during pagination');
+        if (total !== null && total > maxJobs) throw incomplete('SmartRecruiters', offset, 'reported ' + total + ' jobs, exceeding the limit of ' + maxJobs);
+        const items = page.items;
+        if (!items.length) {
+            if (total !== null && offset < total) throw incomplete('SmartRecruiters', offset, 'empty page before reaching ' + total + ' jobs');
+            break;
+        }
+        for (const item of items) {
+            if (item.id === undefined || item.id === null || item.id === '') throw incomplete('SmartRecruiters', offset, 'job entry has no id');
+            const id = String(item.id);
+            if (seen.has(id)) throw incomplete('SmartRecruiters', offset, 'repeated job ' + id);
+            seen.add(id);
+        }
+        list.push(...items);
+        offset += items.length;
+        if (offset > maxJobs) throw incomplete('SmartRecruiters', offset, 'pagination limit of ' + maxJobs + ' jobs exceeded');
+        if (total !== null) {
+            if (offset > total) throw incomplete('SmartRecruiters', offset, 'received more jobs than reported total ' + total);
+            if (offset === total) break;
+        } else if (items.length < 100) break;
+        if (offset >= maxJobs) throw incomplete('SmartRecruiters', offset, 'pagination limit reached before the end');
     }
     if (total === 0 && list.length === 0) return { companyName: null, boardUrl: 'https://jobs.smartrecruiters.com/' + token, jobs: [], exists: false };
     let details = new Map();
@@ -487,7 +545,7 @@ async function fetchRecruitee(token) {
     const res = await httpGet('https://' + encodeURIComponent(token) + '.recruitee.com/api/offers/');
     if (res.status === 404) return null;
     const data = parseJson(res.text);
-    if (!res.ok || !data || !Array.isArray(data.offers)) throw new Error('Recruitee HTTP ' + res.status);
+    if (!res.ok || res.challenged || !data || !Array.isArray(data.offers)) throw new Error('Recruitee HTTP ' + res.status);
     const jobs = data.offers.filter((o) => !o.status || o.status === 'published').map((o) => {
         const desc = [htmlToText(o.description), htmlToText(o.requirements)].filter(Boolean).join('\n\n');
         let salary = null;
@@ -517,11 +575,16 @@ async function fetchRecruitee(token) {
 }
 
 async function fetchPersonio(token, tld, includeDescription = true) {
+    let feedError = null;
     const tlds = tld ? [tld, tld === 'de' ? 'com' : 'de'] : ['de', 'com'];
     for (const t of tlds) {
         const base = 'https://' + encodeURIComponent(token) + '.jobs.personio.' + t;
         const res = await httpGet(base + '/xml', { accept: 'application/xml, text/xml, */*' });
         if (res.status === 404 || !res.ok || !res.text.includes('<workzag-jobs')) continue;
+        if (res.challenged || !/(<\/workzag-jobs\s*>|<workzag-jobs\b[^>]*\/\s*>)\s*$/i.test(res.text)) {
+            feedError = incomplete('Personio', 0, 'truncated or invalid XML feed');
+            continue;
+        }
         const $ = cheerio.load(res.text, { xmlMode: true });
         const jobs = [];
         $('position').each((_, el) => {
@@ -580,16 +643,34 @@ async function fetchPersonio(token, tld, includeDescription = true) {
         }
         return { companyName: null, boardUrl: base, jobs, exists: true };
     }
+    if (feedError) throw feedError;
     return null;
 }
 
 async function fetchTeamtailor(token) {
     const base = 'https://' + encodeURIComponent(token) + '.teamtailor.com';
-    const res = await httpGet(base + '/jobs.rss', { accept: 'application/rss+xml, application/xml, text/xml, */*' });
-    if (res.status === 404 || !res.ok || !res.text.includes('<rss')) return null;
-    const $ = cheerio.load(res.text, { xmlMode: true });
     const jobs = [];
-    $('item').each((_, el) => {
+    const seen = new Set();
+    let companyName = null;
+    const pageSize = 100;
+    const maxPages = 100;
+    for (let page = 0; page < maxPages; page++) {
+        const offset = jobs.length;
+        const url = base + '/jobs.rss' + (page ? '?offset=' + offset : '');
+        let res;
+        try {
+            res = await httpGet(url, { accept: 'application/rss+xml, application/xml, text/xml, */*' });
+        } catch (err) {
+            throw incomplete('Teamtailor', offset, err.message);
+        }
+        if (page === 0 && res.status === 404) return null;
+        if (!res.ok || res.challenged) throw incomplete('Teamtailor', offset, 'HTTP ' + res.status);
+        if (!/<rss\b/i.test(res.text) || !/<\/rss\s*>\s*$/i.test(res.text)) throw incomplete('Teamtailor', offset, 'invalid or truncated RSS feed');
+        const $ = cheerio.load(res.text, { xmlMode: true });
+        if (!$('rss > channel').length) throw incomplete('Teamtailor', offset, 'missing RSS channel');
+        if (page === 0) companyName = $('channel > title').first().text().trim() || null;
+        const items = $('rss > channel > item');
+        items.each((_, el) => {
         const it = $(el);
         const child = (name) => it.children(name).first().text().trim() || null;
         const desc = htmlToText(it.children('description').first().text());
@@ -615,7 +696,13 @@ async function fetchTeamtailor(token) {
             salary: extractSalaryFromText(desc),
         });
     });
-    return { companyName: $('channel > title').first().text().trim() || null, boardUrl: base + '/jobs', jobs, exists: true };
+        for (const job of jobs.slice(offset)) {
+            if (!job.jobId || seen.has(job.jobId)) throw incomplete('Teamtailor', offset, 'missing or repeated job id');
+            seen.add(job.jobId);
+        }
+        if (items.length < pageSize) return { companyName, boardUrl: base + '/jobs', jobs, exists: true };
+    }
+    throw incomplete('Teamtailor', jobs.length, 'pagination limit of ' + maxPages + ' pages reached before the end');
 }
 
 function parseWorkdayRelativeDate(text, now) {
@@ -632,24 +719,119 @@ async function fetchWorkday(board, includeDescription, now) {
     const { host, token, site } = board;
     const tenant = token;
     const endpoint = 'https://' + host + '/wday/cxs/' + tenant + '/' + site + '/jobs';
-    const list = [];
-    let offset = 0;
-    let total = null;
-    while (offset < 10000) {
-        const res = await httpPostJson(endpoint, { appliedFacets: {}, limit: 20, offset, searchText: '' }, { headers: BROWSER_HEADERS });
-        if (res.challenged) throw new Error('Workday tenant is protected by a Cloudflare bot challenge for this board; skipped (no challenge bypass attempted)');
-        const data = parseJson(res.text);
-        if (!res.ok || !data) {
-            if (offset === 0) return res.status === 404 ? null : Promise.reject(new Error('Workday HTTP ' + res.status));
-            break;
+    const maxJobs = 10000;
+    const workdayCap = 2000;
+    let requests = 0;
+    const identity = (p) => p.externalPath ? String(p.externalPath) : (p.bulletFields?.[0] ? String(p.bulletFields[0]) : null);
+
+    async function requestPage(offset, appliedFacets = {}) {
+        if (++requests > 1500) throw incomplete('Workday', offset, 'pagination request limit exceeded');
+        let res;
+        try {
+            res = await httpPostJson(endpoint, { appliedFacets, limit: 20, offset, searchText: '' }, { headers: BROWSER_HEADERS });
+        } catch (err) {
+            throw incomplete('Workday', offset, err.message);
         }
-        if (offset === 0) total = data.total ?? null;
-        const postings = data.jobPostings || [];
-        if (!postings.length) break;
-        list.push(...postings);
-        offset += postings.length;
-        if (total !== null && offset >= total) break;
+        if (offset === 0 && !Object.keys(appliedFacets).length && res.status === 404 && !res.challenged) return null;
+        return readJsonPage('Workday', res, offset, 'jobPostings', 'total');
     }
+
+    function facetCandidates(facets, appliedFacets, minimum) {
+        const candidates = [];
+        const visit = (items) => {
+            if (!Array.isArray(items)) return;
+            for (const f of items) {
+                if (!f || !Array.isArray(f.values)) continue;
+                const nested = f.values.filter((v) => v && Array.isArray(v.values));
+                if (nested.length) visit(nested);
+                const values = f.values.filter((v) => v && v.id !== undefined && v.id !== null && Number(v.count) > 0);
+                if (!f.facetParameter || appliedFacets[f.facetParameter] || !values.length) continue;
+                const sum = values.reduce((n, v) => n + Number(v.count || 0), 0);
+                if (sum < minimum) continue;
+                // A single value covering the same capped query cannot split it.
+                if (values.length === 1 && Number(values[0].count) >= workdayCap) continue;
+                candidates.push({
+                    name: f.facetParameter,
+                    values,
+                    capped: values.filter((v) => Number(v.count) >= workdayCap).length,
+                    sum,
+                });
+            }
+        };
+        visit(facets);
+        return candidates.sort((a, b) => a.capped - b.capped || a.values.length - b.values.length);
+    }
+
+    class UnsplittableWorkdayError extends IncompletePaginationError {}
+
+    async function collect(appliedFacets, depth = 0) {
+        const first = await requestPage(0, appliedFacets);
+        if (!first) return null;
+        const total = first.total;
+        if (total !== null && total >= workdayCap) {
+            if (depth === 0 && total > maxJobs) throw incomplete('Workday', 0, 'reported job count exceeds limit of ' + maxJobs);
+            const candidates = depth < 6 ? facetCandidates(first.data.facets, appliedFacets, total) : [];
+            let lastError = null;
+            for (const facet of candidates) {
+                const merged = new Map();
+                try {
+                    for (const value of facet.values) {
+                        const subset = await collect({ ...appliedFacets, [facet.name]: [String(value.id)] }, depth + 1);
+                        for (const job of subset) {
+                            const id = identity(job);
+                            if (!id) throw incomplete('Workday', 0, 'cannot merge a job without an identifier');
+                            if (!merged.has(id)) merged.set(id, job);
+                        }
+                        if (merged.size > maxJobs) throw incomplete('Workday', 0, 'pagination limit of ' + maxJobs + ' jobs exceeded');
+                    }
+                    if (merged.size < total || first.items.some((p) => !identity(p) || !merged.has(identity(p)))) {
+                        throw new UnsplittableWorkdayError('Workday incomplete scrape: facet partitions did not cover the full board');
+                    }
+                    return [...merged.values()];
+                } catch (err) {
+                    if (!(err instanceof UnsplittableWorkdayError)) throw err;
+                    lastError = err;
+                }
+            }
+            throw lastError || new UnsplittableWorkdayError('Workday incomplete scrape: the board reached the 2000-result cap and could not be fully partitioned');
+        }
+
+        const result = [];
+        const seen = new Set();
+        let offset = 0;
+        let page = first;
+        while (true) {
+            const items = page.items;
+            // Workday normally reports the total only on the first page and returns 0 afterwards.
+            if (offset > 0 && page.total !== null && page.total !== 0 && total !== null && page.total !== total) {
+                throw incomplete('Workday', offset, 'total job count changed during pagination');
+            }
+            if (!items.length) {
+                if (total !== null && offset < total) throw incomplete('Workday', offset, 'empty page before reaching ' + total + ' jobs');
+                break;
+            }
+            for (const item of items) {
+                const id = identity(item);
+                if (id !== null) {
+                    if (seen.has(id)) throw incomplete('Workday', offset, 'repeated job ' + id);
+                    seen.add(id);
+                }
+            }
+            result.push(...items);
+            offset += items.length;
+            if (offset > maxJobs) throw incomplete('Workday', offset, 'pagination limit of ' + maxJobs + ' jobs exceeded');
+            if (total !== null) {
+                if (offset > total) throw incomplete('Workday', offset, 'received more jobs than reported total ' + total);
+                if (offset === total) break;
+            } else if (items.length < 20) break;
+            if (offset >= maxJobs) throw incomplete('Workday', offset, 'pagination limit reached before the end');
+            page = await requestPage(offset, appliedFacets);
+        }
+        return result;
+    }
+
+    const list = await collect({});
+    if (list === null) return null;
     const details = new Map();
     if (includeDescription && list.length) {
         const queue = list.filter((p) => p.externalPath);
@@ -705,15 +887,25 @@ const FETCHERS = {
 
 // ---------------------------------------------------------------- board resolution
 async function probeSlug(slug, opts, now) {
+    const incompleteErrors = [];
     const order = ['greenhouse', 'ashby', 'lever', 'workable', 'smartrecruiters', 'recruitee', 'personio', 'teamtailor'];
     const results = await Promise.all(order.map(async (ats) => {
         try {
             const r = await FETCHERS[ats]({ ats, token: slug }, { ...opts, includeDescription: false }, now);
             if (r && r.exists !== false && r.jobs.length > 0) return { board: { ats, token: slug }, result: r };
-        } catch { /* ignore probe errors */ }
+        } catch (err) {
+            if (err instanceof IncompletePaginationError) incompleteErrors.push({ ats, err });
+            /* ignore other probe errors */
+        }
         return null;
     }));
     const hits = results.filter(Boolean);
+    // Do not switch a previously monitored board to another ATS after an incomplete read.
+    for (const failure of incompleteErrors) {
+        const key = failure.ats + ':' + slug.toLowerCase();
+        const previous = snapshotStore ? await snapshotStore.getValue('SNAPSHOT-' + sha1(key).slice(0, 24)) : null;
+        if (previous || !hits.length) throw failure.err;
+    }
     if (!hits.length) return null;
     hits.sort((a, b) => b.result.jobs.length - a.result.jobs.length);
     return { ...hits[0], alternatives: hits.slice(1).map((h) => h.board.ats + ':' + h.board.token + ' (' + h.result.jobs.length + ' jobs)') };
@@ -778,7 +970,10 @@ async function resolveCompany(input, opts, now) {
             try {
                 const r = await FETCHERS[disc.board.ats](disc.board, { ...opts, includeDescription: false }, now);
                 discoveredCount = r ? r.jobs.length : 0;
-            } catch { discoveredCount = null; }
+            } catch (err) {
+                if (err instanceof IncompletePaginationError) throw err;
+                discoveredCount = null;
+            }
             for (const slug of slugCandidates(input)) {
                 const hit = await probeSlug(slug, opts, now);
                 if (!hit) continue;
@@ -885,10 +1080,12 @@ async function processCompany(rawInput) {
         fetched = null;
         report.error = err.message;
     }
-    if (!fetched) {
+    if (!fetched || !Array.isArray(fetched.jobs)) {
         report.status = 'fetch-failed';
         report.ats = board.ats;
         report.boardToken = board.token;
+        report.error = report.error || ('Could not fetch a complete job list from ' + board.ats + ':' + board.token);
+        report.snapshotPreserved = Boolean(snapshotStore);
         stats.companiesFailed++;
         companyReports.push(report);
         log.warning('[' + rawInput + '] failed to fetch ' + board.ats + ':' + board.token + ' ' + (report.error || ''));
@@ -1075,6 +1272,7 @@ await Promise.all(workers);
 
 const runSummary = {
     ...stats,
+    errors: companyReports.filter((r) => r.status !== 'ok').map((r) => ({ input: r.input, status: r.status, error: r.error || 'Unknown error' })),
     limitReached,
     runtimeSeconds: Math.round((Date.now() - startedAt) / 100) / 10,
     finishedAt: new Date().toISOString(),

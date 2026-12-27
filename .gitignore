@@ -3,7 +3,8 @@ storage/
 .env
 .env.*
 *.log
-test/
+test/*
+!test/pagination.test.js
 tmp/
 *.tmp
 .DS_Store
