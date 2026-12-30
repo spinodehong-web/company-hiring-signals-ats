@@ -2,6 +2,12 @@
 
 Track new, changed and closed jobs on public Workday, Greenhouse, Lever, Ashby and five other supported ATS platforms. Export job listings and company hiring signals as CSV or JSON. A custom careers site needs a detectable link to a supported board.
 
+## Did the hiring mix change?
+
+A company can have 11 openings both weeks and still shift from engineering to sales. [Try the fictional example](https://github.com/spinodehong-web/apify-b2b-intelligence-starter#how-to-track-hiring-trends-by-company) or [preview the Greenhouse setup](https://apify.com/spinodehong/company-hiring-signals-ats/examples/track-greenhouse-hiring-trends-by-company) for free.
+
+The preview limits the Jobs view to one open posting. For the board total and top five department labels, open Company hiring summaries. Compare complete checks only. A label outside the top five has an unknown count. Two live checks with one billable row each cost $0.008 in job fees plus start charges.
+
 ## Did a job close or did a page fail?
 
 With tracking on, a failed Workday page leaves the last complete snapshot in place. Check `RUN_SUMMARY` before acting on a missing job. If a board reports `fetch-failed`, retry it. If a complete check shows a job has disappeared, verify the original application link before announcing a closure.
