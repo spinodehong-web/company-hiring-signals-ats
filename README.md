@@ -10,7 +10,9 @@ The preview limits the Jobs view to one open posting. For the board total and to
 
 ## Did a job close or did a page fail?
 
-With tracking on, a failed Workday page leaves the last complete snapshot in place. Check `RUN_SUMMARY` before acting on a missing job. If a board reports `fetch-failed`, retry it. If a complete check shows a job has disappeared, verify the original application link before announcing a closure.
+To track Workday hiring trends, compare complete checks. In our [offline test with 25 fictional postings](https://github.com/spinodehong-web/company-hiring-signals-ats/blob/cf004c470f1377b0efdfec81fe265a89bee4baf3/test/pagination.test.js#L247-L277), page two failed after 20 results. The tracker kept the previous 25 and marked none closed. When all 25 returned, none appeared new. A later complete check with 24 flagged one missing ID. Verify the application page before reporting a closure.
+
+For Workday, replace both starter entries with one supported public Workday careers URL. Turn on `trackChanges` and `includeClosedJobs` and reuse the same snapshot store. In `RUN_SUMMARY`, check for board status `ok` and `limitReached` set to `false`. Skip `fetch-failed` boards. Compare `openJobs` and `topDepartmentGroups` in `COMPANY_SUMMARIES`. Workday groups are inferred from job titles. Opening counts do not measure hires.
 
 [Try three fictional examples and the offline demo](https://github.com/spinodehong-web/apify-b2b-intelligence-starter#did-the-job-really-close) without starting an Actor. To check export fields, [preview a Greenhouse board](https://apify.com/spinodehong/company-hiring-signals-ats/examples/preview-greenhouse-jobs-for-google-sheets). That preview caps output at ten jobs and turns tracking off.
 
@@ -40,11 +42,16 @@ Live runs are billed separately. Ten billable job rows cost $0.04 plus the Actor
 | `maxJobsPerCompany` | integer | `0` | Cap rows per company (0 = no limit) |
 | `snapshotStoreName` | string | `company-hiring-signals-snapshots` | Named key-value store holding the previous snapshot of each board |
 
-Example:
+For a small first check, use the input below. It skips domain discovery and returns up to one open job per board. Tracking is off. The table above lists API defaults for omitted options. Two billable rows cost $0.008 plus the start charge.
 
 ```json
 {
-  "companies": ["stripe.com", "https://jobs.lever.co/palantir", "https://jobs.ashbyhq.com/openai", "notion.so", "ramp.com"]
+  "companies": ["greenhouse:stripe", "lever:palantir"],
+  "trackChanges": false,
+  "includeClosedJobs": false,
+  "outputCompanySummaries": false,
+  "includeDescription": false,
+  "maxJobsPerCompany": 1
 }
 ```
 

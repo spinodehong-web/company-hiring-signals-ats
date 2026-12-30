@@ -9,11 +9,8 @@
       "description": "Company domains (stripe.com), careers page URLs, ATS board URLs (job-boards.greenhouse.io/..., jobs.lever.co/..., jobs.ashbyhq.com/..., *.myworkdayjobs.com/...) or explicit tokens like greenhouse:stripe. The ATS is detected automatically.",
       "editor": "stringList",
       "prefill": [
-        "stripe.com",
-        "https://jobs.lever.co/palantir",
-        "https://jobs.ashbyhq.com/openai",
-        "notion.so",
-        "ramp.com"
+        "greenhouse:stripe",
+        "lever:palantir"
       ]
     },
     "trackChanges": {
@@ -21,28 +18,32 @@
       "type": "boolean",
       "editor": "checkbox",
       "description": "Compare each board with the previous run saved in the named snapshot store. Jobs get changeType = baseline / new / changed / unchanged, and closed jobs are reported. Schedule the Actor daily or weekly to get a hiring-signal feed.",
-      "default": true
+      "default": true,
+      "prefill": false
     },
     "includeClosedJobs": {
       "title": "Output closed jobs",
       "type": "boolean",
       "editor": "checkbox",
       "description": "Add rows with changeType = closed for jobs that disappeared since the previous run. Closed rows are not charged.",
-      "default": true
+      "default": true,
+      "prefill": false
     },
     "outputCompanySummaries": {
       "title": "Output company hiring summaries",
       "type": "boolean",
       "editor": "checkbox",
       "description": "Write one hiring-signal summary per company (open jobs, change vs last run, jobs posted in last 7/30 days, remote share, top departments, skills, salary coverage) to the 'company-summaries' dataset.",
-      "default": true
+      "default": true,
+      "prefill": false
     },
     "includeDescription": {
       "title": "Include job description text",
       "type": "boolean",
       "editor": "checkbox",
       "description": "Include the plain-text job description. Also used to extract salary ranges and skills.",
-      "default": true
+      "default": true,
+      "prefill": false
     },
     "descriptionMaxChars": {
       "title": "Max description length (characters)",
@@ -105,7 +106,8 @@
       "editor": "number",
       "description": "Limit output rows per company. 0 = no limit.",
       "default": 0,
-      "minimum": 0
+      "minimum": 0,
+      "prefill": 1
     },
     "snapshotStoreName": {
       "title": "Snapshot store name",
