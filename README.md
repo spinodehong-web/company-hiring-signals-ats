@@ -1,8 +1,14 @@
-# Company Hiring Signals: Jobs & Changes from Greenhouse, Lever, Ashby, Workday
+# Workday & Greenhouse Jobs Scraper and Tracker
 
-Turn any **company domain, careers page or ATS board URL** into live, normalized job postings **plus hiring signals**: which jobs are **new, changed or closed since your last run**, how fast a company is posting, which departments it is hiring for, remote share, salary ranges and in-demand skills.
+Track new, changed and closed jobs on public Workday, Greenhouse, Lever, Ashby and five other supported ATS platforms. Export job listings and company hiring signals as CSV or JSON. A custom careers site needs a detectable link to a supported board.
 
-Built for B2B sales teams, recruiters, investors and job boards that track a watchlist of companies. It reads the **public job-board endpoints that each ATS publishes for career pages**, so it needs **no login, no cookies and no paid proxies**.
+## Did a job close or did a page fail?
+
+With tracking on, a failed Workday page leaves the last complete snapshot in place. Check `RUN_SUMMARY` before acting on a missing job. If a board reports `fetch-failed`, retry it. If a complete check shows a job has disappeared, verify the original application link before announcing a closure.
+
+[Try three fictional examples and the offline demo](https://github.com/spinodehong-web/apify-b2b-intelligence-starter#did-the-job-really-close) without starting an Actor. To check export fields, [preview a Greenhouse board](https://apify.com/spinodehong/company-hiring-signals-ats/examples/preview-greenhouse-jobs-for-google-sheets). That preview caps output at ten jobs and turns tracking off.
+
+Live runs are billed separately. Ten billable job rows cost $0.04 plus the Actor start charge at the [current price](https://apify.com/spinodehong/company-hiring-signals-ats/pricing).
 
 ## Why use this instead of a job database or a $99+/month intent tool
 
